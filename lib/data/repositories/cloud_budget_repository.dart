@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/utils/error_formatter.dart';
 import '../../services/auth_service.dart';
 import '../../services/settlement_service.dart';
 import '../models/account.dart';
@@ -61,6 +63,65 @@ class CloudBudgetRepository implements BudgetDataSource {
   CollectionReference<Map<String, dynamic>> get _invitesCol =>
       _db.collection('invites');
 
+  /// Persists a Firestore write locally immediately when offline or unreachable
+  /// instead of awaiting server acknowledgment indefinitely (`persistenceEnabled: true`).
+  Future<void> _commitWrite(Future<void> writeFuture) async {
+    unawaited(writeFuture.catchError((_) {}));
+    final hasNet = await AppErrorFormatter.hasNetworkConnection();
+    if (!hasNet) {
+      await Future.any([
+        writeFuture,
+        Future<void>.delayed(const Duration(milliseconds: 120)),
+      ]);
+      return;
+    }
+    try {
+      await writeFuture.timeout(const Duration(seconds: 3));
+    } on TimeoutException {
+      // Queued in Firestore local persistence; syncs automatically once reachable.
+    }
+  }
+
+  Future<QuerySnapshot<Map<String, dynamic>>> _getQuery(
+    Query<Map<String, dynamic>> query,
+  ) async {
+    final hasNet = await AppErrorFormatter.hasNetworkConnection();
+    if (!hasNet) {
+      return query.get(const GetOptions(source: Source.cache));
+    }
+    try {
+      return await query.get().timeout(const Duration(seconds: 5));
+    } catch (e) {
+      if (AppErrorFormatter.isOfflineError(e)) {
+        return query.get(const GetOptions(source: Source.cache));
+      }
+      rethrow;
+    }
+  }
+
+  Future<DocumentSnapshot<Map<String, dynamic>>> _getDoc(
+    DocumentReference<Map<String, dynamic>> ref,
+  ) async {
+    final hasNet = await AppErrorFormatter.hasNetworkConnection();
+    if (!hasNet) {
+      return ref.get(const GetOptions(source: Source.cache));
+    }
+    try {
+      return await ref.get().timeout(const Duration(seconds: 5));
+    } catch (e) {
+      if (AppErrorFormatter.isOfflineError(e)) {
+        return ref.get(const GetOptions(source: Source.cache));
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _bestEffort(Future<void> future) async {
+    try {
+      await _commitWrite(future);
+    } catch (_) {}
+  }
+
   Future<String> _generateUniqueInviteCode() async {
     for (var i = 0; i < 6; i++) {
       final code = generateInviteCode();
@@ -91,7 +152,7 @@ class CloudBudgetRepository implements BudgetDataSource {
   }
 
   Future<void> _syncInviteForAccountId(String accountId) async {
-    final snap = await _accountDoc(accountId).get();
+    final snap = await _getDoc(_accountDoc(accountId));
     final data = snap.data();
     if (!snap.exists || data == null) return;
     final account = Account.fromMap({...data, 'id': snap.id});
@@ -103,7 +164,7 @@ class CloudBudgetRepository implements BudgetDataSource {
     if (cached != null) return cached;
     final accounts = await getAccounts();
     for (final acc in accounts) {
-      final doc = await _cyclesCol(acc.id).doc(cycleId).get();
+      final doc = await _getDoc(_cyclesCol(acc.id).doc(cycleId));
       if (doc.exists) {
         _cycleAccountIds[cycleId] = acc.id;
         return acc.id;
@@ -117,7 +178,7 @@ class CloudBudgetRepository implements BudgetDataSource {
     if (cached != null) return cached;
     final accounts = await getAccounts();
     for (final acc in accounts) {
-      final doc = await _expensesCol(acc.id).doc(expenseId).get();
+      final doc = await _getDoc(_expensesCol(acc.id).doc(expenseId));
       if (doc.exists) {
         _expenseAccountIds[expenseId] = acc.id;
         return acc.id;
@@ -131,7 +192,7 @@ class CloudBudgetRepository implements BudgetDataSource {
     if (cached != null) return cached;
     final accounts = await getAccounts();
     for (final acc in accounts) {
-      final doc = await _transfersCol(acc.id).doc(transferId).get();
+      final doc = await _getDoc(_transfersCol(acc.id).doc(transferId));
       if (doc.exists) {
         _transferAccountIds[transferId] = acc.id;
         return acc.id;
@@ -143,10 +204,9 @@ class CloudBudgetRepository implements BudgetDataSource {
   @override
   Future<List<Account>> getAccounts() async {
     final uid = _uid;
-    final snap = await _db
-        .collection('accounts')
-        .where('member_user_ids', arrayContains: uid)
-        .get();
+    final snap = await _getQuery(
+      _db.collection('accounts').where('member_user_ids', arrayContains: uid),
+    );
     final accounts = snap.docs
         .map((doc) => Account.fromMap({...doc.data(), 'id': doc.id}))
         .toList();
@@ -271,13 +331,15 @@ class CloudBudgetRepository implements BudgetDataSource {
 
   @override
   Future<void> updateAccount(Account account) async {
-    await _accountDoc(account.id).update({
-      'name': account.name,
-      'currency_code': account.currencyCode,
-      'opening_balance': account.openingBalance,
-      if (account.inviteCode != null) 'invite_code': account.inviteCode,
-    });
-    await _syncInviteDoc(account);
+    await _commitWrite(
+      _accountDoc(account.id).update({
+        'name': account.name,
+        'currency_code': account.currencyCode,
+        'opening_balance': account.openingBalance,
+        if (account.inviteCode != null) 'invite_code': account.inviteCode,
+      }),
+    );
+    await _bestEffort(_syncInviteDoc(account));
   }
 
   Future<GroupInvitePreview?> previewGroupByInviteCode(String code) async {
@@ -364,7 +426,7 @@ class CloudBudgetRepository implements BudgetDataSource {
 
   @override
   Future<List<Member>> getMembers(String accountId) async {
-    final snap = await _membersCol(accountId).get();
+    final snap = await _getQuery(_membersCol(accountId));
     final members = snap.docs
         .map((doc) => Member.fromMap({...doc.data(), 'id': doc.id}))
         .toList();
@@ -384,31 +446,35 @@ class CloudBudgetRepository implements BudgetDataSource {
       isActive: true,
       createdAt: DateTime.now().toUtc(),
     );
-    await _membersCol(accountId).doc(member.id).set({
-      'id': member.id,
-      'account_id': member.accountId,
-      'user_id': member.userId,
-      'name': member.name,
-      'is_active': member.isActive,
-      'created_at': member.createdAt.toIso8601String(),
-    });
-    await _syncInviteForAccountId(accountId);
+    await _commitWrite(
+      _membersCol(accountId).doc(member.id).set({
+        'id': member.id,
+        'account_id': member.accountId,
+        'user_id': member.userId,
+        'name': member.name,
+        'is_active': member.isActive,
+        'created_at': member.createdAt.toIso8601String(),
+      }),
+    );
+    await _bestEffort(_syncInviteForAccountId(accountId));
     return member;
   }
 
   @override
   Future<void> updateMember(Member member) async {
-    await _membersCol(member.accountId).doc(member.id).update({
-      'name': member.name,
-      'is_active': member.isActive,
-      'user_id': member.userId,
-    });
-    await _syncInviteForAccountId(member.accountId);
+    await _commitWrite(
+      _membersCol(member.accountId).doc(member.id).update({
+        'name': member.name,
+        'is_active': member.isActive,
+        'user_id': member.userId,
+      }),
+    );
+    await _bestEffort(_syncInviteForAccountId(member.accountId));
   }
 
   @override
   Future<SettlementCycle> getOrCreateOpenCycle(String accountId) async {
-    final snap = await _cyclesCol(accountId).get();
+    final snap = await _getQuery(_cyclesCol(accountId));
     final cycles = snap.docs.map((doc) {
       _cycleAccountIds[doc.id] = accountId;
       return SettlementCycle.fromMap({...doc.data(), 'id': doc.id});
@@ -428,21 +494,23 @@ class CloudBudgetRepository implements BudgetDataSource {
       startDate: DateTime.now().toUtc(),
       isSettled: false,
     );
-    await _cyclesCol(accountId).doc(cycle.id).set({
-      'id': cycle.id,
-      'account_id': cycle.accountId,
-      'title': cycle.title,
-      'start_date': cycle.startDate.toIso8601String(),
-      'end_date': null,
-      'is_settled': false,
-    });
+    await _commitWrite(
+      _cyclesCol(accountId).doc(cycle.id).set({
+        'id': cycle.id,
+        'account_id': cycle.accountId,
+        'title': cycle.title,
+        'start_date': cycle.startDate.toIso8601String(),
+        'end_date': null,
+        'is_settled': false,
+      }),
+    );
     _cycleAccountIds[cycle.id] = accountId;
     return cycle;
   }
 
   @override
   Future<List<SettlementCycle>> getSettledCycles(String accountId) async {
-    final snap = await _cyclesCol(accountId).get();
+    final snap = await _getQuery(_cyclesCol(accountId));
     final settled = <SettlementCycle>[];
     for (final doc in snap.docs) {
       _cycleAccountIds[doc.id] = accountId;
@@ -496,7 +564,7 @@ class CloudBudgetRepository implements BudgetDataSource {
       'is_settled': false,
     });
 
-    await batch.commit();
+    await _commitWrite(batch.commit());
   }
 
   SettlementTransfer _mapTransferDoc(
@@ -533,9 +601,9 @@ class CloudBudgetRepository implements BudgetDataSource {
     final accountId = await _resolveAccountIdForCycle(cycleId);
     if (accountId == null) return const [];
 
-    final snap = await _transfersCol(accountId)
-        .where('cycle_id', isEqualTo: cycleId)
-        .get();
+    final snap = await _getQuery(
+      _transfersCol(accountId).where('cycle_id', isEqualTo: cycleId),
+    );
 
     return snap.docs
         .map((doc) => _mapTransferDoc(doc, accountId, memberById))
@@ -549,10 +617,12 @@ class CloudBudgetRepository implements BudgetDataSource {
   }) async {
     final accountId = await _resolveAccountIdForTransfer(transferId);
     if (accountId == null) return;
-    await _transfersCol(accountId).doc(transferId).update({
-      'is_paid': isPaid,
-      'paid_at': isPaid ? DateTime.now().toUtc().toIso8601String() : null,
-    });
+    await _commitWrite(
+      _transfersCol(accountId).doc(transferId).update({
+        'is_paid': isPaid,
+        'paid_at': isPaid ? DateTime.now().toUtc().toIso8601String() : null,
+      }),
+    );
   }
 
   @override
@@ -560,9 +630,9 @@ class CloudBudgetRepository implements BudgetDataSource {
     final accountId = await _resolveAccountIdForCycle(cycleId);
     if (accountId == null) return const [];
 
-    final snap = await _expensesCol(accountId)
-        .where('cycle_id', isEqualTo: cycleId)
-        .get();
+    final snap = await _getQuery(
+      _expensesCol(accountId).where('cycle_id', isEqualTo: cycleId),
+    );
     final expenses = _mapExpenses(accountId, snap.docs);
     expenses.sort((a, b) => b.expenseDate.compareTo(a.expenseDate));
     return expenses;
@@ -570,7 +640,7 @@ class CloudBudgetRepository implements BudgetDataSource {
 
   @override
   Future<List<Expense>> getTransactionsForAccount(String accountId) async {
-    final snap = await _expensesCol(accountId).get();
+    final snap = await _getQuery(_expensesCol(accountId));
     final expenses = _mapExpenses(accountId, snap.docs);
     expenses.sort((a, b) => b.expenseDate.compareTo(a.expenseDate));
     return expenses;
@@ -625,30 +695,34 @@ class CloudBudgetRepository implements BudgetDataSource {
     final splitMaps = splits.map((s) => s.toMap()).toList();
 
     if (existingExpenseId != null) {
-      await _expensesCol(accountId).doc(existingExpenseId).update({
-        'paid_by_member_id': paidByMemberId,
-        'tx_type': txType.key,
-        'title': title.trim(),
-        'category': category.key,
-        'amount': amount,
-        'expense_date': expenseDate.toUtc().toIso8601String(),
-        'splits': splitMaps,
-      });
+      await _commitWrite(
+        _expensesCol(accountId).doc(existingExpenseId).update({
+          'paid_by_member_id': paidByMemberId,
+          'tx_type': txType.key,
+          'title': title.trim(),
+          'category': category.key,
+          'amount': amount,
+          'expense_date': expenseDate.toUtc().toIso8601String(),
+          'splits': splitMaps,
+        }),
+      );
     } else {
-      await _expensesCol(accountId).doc(expenseId).set({
-        'id': expenseId,
-        'account_id': accountId,
-        'cycle_id': cycleId,
-        'paid_by_member_id': paidByMemberId,
-        'created_by_user_id': uid,
-        'tx_type': txType.key,
-        'title': title.trim(),
-        'category': category.key,
-        'amount': amount,
-        'expense_date': expenseDate.toUtc().toIso8601String(),
-        'created_at': now.toIso8601String(),
-        'splits': splitMaps,
-      });
+      await _commitWrite(
+        _expensesCol(accountId).doc(expenseId).set({
+          'id': expenseId,
+          'account_id': accountId,
+          'cycle_id': cycleId,
+          'paid_by_member_id': paidByMemberId,
+          'created_by_user_id': uid,
+          'tx_type': txType.key,
+          'title': title.trim(),
+          'category': category.key,
+          'amount': amount,
+          'expense_date': expenseDate.toUtc().toIso8601String(),
+          'created_at': now.toIso8601String(),
+          'splits': splitMaps,
+        }),
+      );
     }
   }
 
@@ -656,7 +730,7 @@ class CloudBudgetRepository implements BudgetDataSource {
   Future<void> deleteExpense(String expenseId) async {
     final accountId = await _resolveAccountIdForExpense(expenseId);
     if (accountId == null) return;
-    await _expensesCol(accountId).doc(expenseId).delete();
+    await _commitWrite(_expensesCol(accountId).doc(expenseId).delete());
   }
 
   /// Uploads unmigrated local SQLite accounts, members, cycles, expenses,
@@ -961,16 +1035,16 @@ class CloudBudgetRepository implements BudgetDataSource {
     for (final account in accounts) {
       final members = await getMembers(account.id);
       final memberById = {for (final m in members) m.id: m};
-      final cyclesSnap = await _cyclesCol(account.id).get();
+      final cyclesSnap = await _getQuery(_cyclesCol(account.id));
       final cycles = cyclesSnap.docs.map((doc) {
         _cycleAccountIds[doc.id] = account.id;
         return SettlementCycle.fromMap({...doc.data(), 'id': doc.id});
       }).toList();
 
-      final expensesSnap = await _expensesCol(account.id).get();
+      final expensesSnap = await _getQuery(_expensesCol(account.id));
       final expenses = _mapExpenses(account.id, expensesSnap.docs);
 
-      final transfersSnap = await _transfersCol(account.id).get();
+      final transfersSnap = await _getQuery(_transfersCol(account.id));
       final transfers = transfersSnap.docs
           .map((doc) => _mapTransferDoc(doc, account.id, memberById))
           .toList();

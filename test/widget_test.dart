@@ -93,6 +93,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(AppStrings(AppLanguage.en).cycleNameLabel), findsOneWidget);
+    expect(find.textContaining('Room 5- 11-25 to '), findsOneWidget);
     expect(find.text('Cycle 1'), findsNothing);
   });
 

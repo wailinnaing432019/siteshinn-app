@@ -37,9 +37,16 @@ class SettlementScreen extends ConsumerWidget {
       strings: strings,
       isOpenCycle: true,
       onCloseCycle: () async {
+        final defaultTitle = AppFormatters.defaultSettledCycleName(
+          accountName: account.name,
+          startDate: report.cycle.startDate,
+        );
         final settledTitle = await showDialog<String>(
           context: context,
-          builder: (_) => _CloseCycleDialog(strings: strings),
+          builder: (_) => _CloseCycleDialog(
+            strings: strings,
+            defaultTitle: defaultTitle,
+          ),
         );
         if (settledTitle != null && settledTitle.isNotEmpty) {
           await ref
@@ -720,8 +727,12 @@ class _MiniStat extends StatelessWidget {
 
 class _CloseCycleDialog extends StatefulWidget {
   final AppStrings strings;
+  final String defaultTitle;
 
-  const _CloseCycleDialog({required this.strings});
+  const _CloseCycleDialog({
+    required this.strings,
+    this.defaultTitle = '',
+  });
 
   @override
   State<_CloseCycleDialog> createState() => _CloseCycleDialogState();
@@ -729,7 +740,13 @@ class _CloseCycleDialog extends StatefulWidget {
 
 class _CloseCycleDialogState extends State<_CloseCycleDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _titleController = TextEditingController();
+  late final TextEditingController _titleController;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController(text: widget.defaultTitle);
+  }
 
   @override
   void dispose() {

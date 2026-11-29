@@ -495,8 +495,9 @@ class DashboardNotifier extends AsyncNotifier<DashboardState> {
 
     var effectivePreferredId = preferredAccountId;
     try {
+      final hasNet = await AppErrorFormatter.hasNetworkConnection();
       final uid = _currentUserId;
-      if (uid != null) {
+      if (uid != null && hasNet) {
         await _cloudRepo.syncPendingOpsToCloud(uid, _localRepo);
         final migratedMap =
             await _cloudRepo.migrateLocalToCloudWithMapping(_localRepo);
@@ -509,9 +510,24 @@ class DashboardNotifier extends AsyncNotifier<DashboardState> {
         _cloudRepo,
         effectivePreferredId,
         isCloud: true,
-        isOfflineFallback: false,
+        isOfflineFallback: !hasNet,
       );
-      unawaited(_mirrorInBackground());
+      if (!hasNet && stateData.accounts.isEmpty) {
+        final localAccounts = await _localRepo.getAccounts();
+        if (localAccounts.isNotEmpty) {
+          _offlineFallback = true;
+          _disposeRealtime();
+          return await _loadFromRepo(
+            _localRepo,
+            preferredAccountId,
+            isCloud: false,
+            isOfflineFallback: true,
+          );
+        }
+      }
+      if (hasNet) {
+        unawaited(_mirrorInBackground());
+      }
       return stateData;
     } catch (e) {
       if (AppErrorFormatter.isOfflineError(e) ||

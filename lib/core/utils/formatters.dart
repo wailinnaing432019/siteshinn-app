@@ -64,4 +64,15 @@ class AppFormatters {
     }
     return '${formatShortDate(start)} – ${formatDate(end)}';
   }
+
+  static String defaultSettledCycleName({
+    required String accountName,
+    required DateTime startDate,
+    DateTime? endDate,
+  }) {
+    final fmt = DateFormat('MM-dd');
+    final startStr = fmt.format(startDate);
+    final endStr = fmt.format(endDate ?? DateTime.now());
+    return '${accountName.trim()}- $startStr to $endStr';
+  }
 }
