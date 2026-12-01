@@ -745,6 +745,13 @@ void main() {
     expect(daily.first.expense, 30000);
     expect(daily.last.expense, 10000);
     expect(const AppStrings(AppLanguage.en).keepOfflineOnLogout, isNotEmpty);
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final last30 = PersonalDateRangeNotifier.last30DaysRange();
+    expect(last30.end, today);
+    expect(last30.end.difference(last30.start).inDays, 29);
+    expect(PersonalDateRangeNotifier.currentMonthRange().end, today);
   });
 
   testWidgets(

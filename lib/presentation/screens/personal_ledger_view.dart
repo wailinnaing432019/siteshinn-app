@@ -138,7 +138,7 @@ class _DateRangeFilterBar extends ConsumerWidget {
     final picked = await showDateRangePicker(
       context: context,
       initialDateRange:
-          current ?? PersonalDateRangeNotifier.currentMonthRange(),
+          current ?? PersonalDateRangeNotifier.last30DaysRange(),
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
@@ -151,6 +151,8 @@ class _DateRangeFilterBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = ref.watch(appStringsProvider);
     final range = ref.watch(personalDateRangeProvider);
+    final isLast30Days =
+        _matchesRange(range, PersonalDateRangeNotifier.last30DaysRange());
     final isCurrentMonth =
         _matchesRange(range, PersonalDateRangeNotifier.currentMonthRange());
     final isLast7Days =
@@ -215,10 +217,10 @@ class _DateRangeFilterBar extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: ChoiceChip(
-                  label: Text(strings.thisMonth, style: const TextStyle(fontSize: 12)),
-                  selected: isCurrentMonth,
+                  label: Text(strings.last30Days, style: const TextStyle(fontSize: 12)),
+                  selected: isLast30Days,
                   onSelected: (_) =>
-                      ref.read(personalDateRangeProvider.notifier).setThisMonth(),
+                      ref.read(personalDateRangeProvider.notifier).setLast30Days(),
                 ),
               ),
               Padding(
@@ -228,6 +230,15 @@ class _DateRangeFilterBar extends ConsumerWidget {
                   selected: isLast7Days,
                   onSelected: (_) =>
                       ref.read(personalDateRangeProvider.notifier).setLast7Days(),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  label: Text(strings.thisMonth, style: const TextStyle(fontSize: 12)),
+                  selected: isCurrentMonth,
+                  onSelected: (_) =>
+                      ref.read(personalDateRangeProvider.notifier).setThisMonth(),
                 ),
               ),
               ChoiceChip(

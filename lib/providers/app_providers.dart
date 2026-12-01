@@ -312,17 +312,29 @@ final appStringsProvider = Provider<AppStrings>((ref) {
 });
 
 class PersonalDateRangeNotifier extends Notifier<DateTimeRange?> {
-  static DateTimeRange currentMonthRange() {
+  static DateTime _todayOnly() {
     final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  static DateTimeRange last30DaysRange() {
+    final today = _todayOnly();
     return DateTimeRange(
-      start: DateTime(now.year, now.month, 1),
-      end: DateTime(now.year, now.month + 1, 0),
+      start: today.subtract(const Duration(days: 29)),
+      end: today,
+    );
+  }
+
+  static DateTimeRange currentMonthRange() {
+    final today = _todayOnly();
+    return DateTimeRange(
+      start: DateTime(today.year, today.month, 1),
+      end: today,
     );
   }
 
   static DateTimeRange last7DaysRange() {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = _todayOnly();
     return DateTimeRange(
       start: today.subtract(const Duration(days: 6)),
       end: today,
@@ -330,9 +342,11 @@ class PersonalDateRangeNotifier extends Notifier<DateTimeRange?> {
   }
 
   @override
-  DateTimeRange? build() => currentMonthRange();
+  DateTimeRange? build() => last30DaysRange();
 
   void setRange(DateTimeRange? range) => state = range;
+
+  void setLast30Days() => state = last30DaysRange();
 
   void setThisMonth() => state = currentMonthRange();
 

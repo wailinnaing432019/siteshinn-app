@@ -47,11 +47,9 @@ class UserGuideScreen extends ConsumerWidget {
                       children: [
                         Text(
                           isMy
-                              ? 'စိုက်ရှင်း (SiteShinn) v2.2.2'
-                              : 'SiteShinn (စိုက်ရှင်း) v2.2.2',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
+                              ? 'စိုက်ရှင်း (SiteShinn) v2.2.3'
+                              : 'SiteShinn (စိုက်ရှင်း) v2.2.3',
+                          style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 4),

@@ -66,6 +66,7 @@ class AppStrings {
       : 'No income or expense entries yet.\nTap + Add Entry to record your first transaction.';
   String get allMonths => isBurmese ? 'အချိန်အားလုံး' : 'All Time';
   String get thisMonth => isBurmese ? 'ယခုလ' : 'This Month';
+  String get last30Days => isBurmese ? '၃၀ ရက်အတွင်း' : 'Last 30 Days';
   String get last7Days => isBurmese ? '၇ ရက်အတွင်း' : 'Last 7 Days';
   String get startDateLabel => isBurmese ? 'စတင်ရက်' : 'Start Date';
   String get endDateLabel => isBurmese ? 'ပြီးဆုံးရက်' : 'End Date';
