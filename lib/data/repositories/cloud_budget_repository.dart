@@ -222,6 +222,7 @@ class CloudBudgetRepository implements BudgetDataSource {
     double openingBalance = 0,
     List<String> memberNames = const [],
     String? creatorMemberName,
+    bool restrictEditToCreator = false,
   }) async {
     final uid = _uid;
     final now = DateTime.now().toUtc();
@@ -237,6 +238,7 @@ class CloudBudgetRepository implements BudgetDataSource {
       accountType: accountType,
       openingBalance: openingBalance,
       inviteCode: inviteCode,
+      restrictEditToCreator: restrictEditToCreator,
       createdAt: now,
     );
 
@@ -251,6 +253,7 @@ class CloudBudgetRepository implements BudgetDataSource {
       'account_type': account.accountType.key,
       'opening_balance': account.openingBalance,
       'invite_code': account.inviteCode,
+      'restrict_edit_to_creator': account.restrictEditToCreator,
       'created_at': account.createdAt.toIso8601String(),
     });
 
@@ -336,6 +339,7 @@ class CloudBudgetRepository implements BudgetDataSource {
         'name': account.name,
         'currency_code': account.currencyCode,
         'opening_balance': account.openingBalance,
+        'restrict_edit_to_creator': account.restrictEditToCreator,
         if (account.inviteCode != null) 'invite_code': account.inviteCode,
       }),
     );
@@ -781,6 +785,7 @@ class CloudBudgetRepository implements BudgetDataSource {
         'account_type': account.accountType.key,
         'opening_balance': account.openingBalance,
         'invite_code': inviteCode,
+        'restrict_edit_to_creator': account.restrictEditToCreator,
         'created_at': account.createdAt.toUtc().toIso8601String(),
       });
 

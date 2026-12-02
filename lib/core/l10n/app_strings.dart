@@ -420,4 +420,18 @@ class AppStrings {
   String get advanceInfoNote => isBurmese
       ? 'ကြိုပေးငွေသည် စုစုပေါင်းအသုံးစရိတ်ထဲ မပေါင်းဘဲ ရှင်းတမ်း (Settle Up) တွက်ချက်ရာတွင်သာ ချိန်ညှိပေးပါမည်။'
       : 'Advances adjust member balances at Settle Up without adding to total group spending.';
+
+  // Group Edit Permissions
+  String get groupPermissionsLabel =>
+      isBurmese ? 'Group ပြင်ဆင်ခွင့် (Permissions)' : 'Group Edit Permissions';
+  String get restrictEditTitle => isBurmese
+      ? 'ထည့်သူနှင့် Group Owner သာ ပြင်/ဖျက်ခွင့်ပြုမည်'
+      : 'Only creator & owner can edit';
+  String get restrictEditSubtitle => isBurmese
+      ? 'ဖွင့်ထားပါက မိမိကိုယ်တိုင် (သို့) ဖုန်းမရှိသူအတွက် ကိုယ်စားထည့်ပေးထားသော စာရင်းကိုသာ ပြင်/ဖျက်နိုင်ပါမည်။'
+      : 'When enabled, members can only edit or delete entries they added (including entries logged for teammates without phones).';
+  String get creatorOnlyBadge =>
+      isBurmese ? 'ထည့်သူသာ ပြင်နိုင်' : 'Creator only';
+  String addedByLabel(String name) =>
+      isBurmese ? 'ထည့်သူ: $name' : 'Added by $name';
 }

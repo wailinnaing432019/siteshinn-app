@@ -212,6 +212,51 @@ class AccountsScreen extends ConsumerWidget {
             const SizedBox(height: 16),
           ],
 
+          if (activeAccount != null &&
+              (activeAccount.isOwnerOrLocal(currentUserId) ||
+                  activeAccount.restrictEditToCreator)) ...[
+            Card(
+              child: activeAccount.isOwnerOrLocal(currentUserId)
+                  ? SwitchListTile(
+                      secondary: Icon(
+                        activeAccount.restrictEditToCreator
+                            ? Icons.lock_outline_rounded
+                            : Icons.lock_open_outlined,
+                      ),
+                      title: Text(
+                        strings.restrictEditTitle,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        strings.restrictEditSubtitle,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      value: activeAccount.restrictEditToCreator,
+                      onChanged: (val) async {
+                        await ref
+                            .read(dashboardProvider.notifier)
+                            .updateAccount(
+                              activeAccount.copyWith(
+                                restrictEditToCreator: val,
+                              ),
+                            );
+                      },
+                    )
+                  : ListTile(
+                      leading: const Icon(Icons.lock_outline_rounded),
+                      title: Text(
+                        strings.restrictEditTitle,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        strings.restrictEditSubtitle,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 16),
+          ],
+
           // Members Section
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1282,7 +1327,20 @@ class _AppBrandAndUpdateCardState
                 'SiteShinn • စိုက်ရှင်း',
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
-              subtitle: const Text('v2.2.3 • Wai Linn Naing'),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('v2.2.4 • NexaDevMyanmar'),
+                  Text(
+                    'https://www.nexadevmyanmar.com/',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ],
+              ),
             ),
             if (AppEnv.isCloudConfigured)
               Padding(

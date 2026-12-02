@@ -715,6 +715,7 @@ class DashboardNotifier extends AsyncNotifier<DashboardState> {
     AccountType accountType = AccountType.group,
     double openingBalance = 0,
     List<String> memberNames = const [],
+    bool restrictEditToCreator = false,
   }) async {
     if (_isCloud && !(await AppErrorFormatter.hasNetworkConnection())) {
       throw const SocketException('Offline');
@@ -729,6 +730,7 @@ class DashboardNotifier extends AsyncNotifier<DashboardState> {
       openingBalance: openingBalance,
       memberNames: memberNames,
       creatorMemberName: creatorName,
+      restrictEditToCreator: restrictEditToCreator,
     );
     await ref.read(appSettingsProvider.notifier).setActiveAccountId(account.id);
     state = AsyncData(await _loadDashboard(account.id));

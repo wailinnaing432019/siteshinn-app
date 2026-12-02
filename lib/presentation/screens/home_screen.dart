@@ -5,6 +5,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/utils/category_icon.dart';
 import '../../core/utils/formatters.dart';
 import '../../providers/app_providers.dart';
+import '../../services/auth_service.dart';
 import '../widgets/brand_logo.dart';
 import 'accounts_screen.dart';
 import 'add_expense_screen.dart';
@@ -32,11 +33,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final isPersonal = account?.isPersonal ?? false;
 
     final pages = isPersonal
-        ? const [
-            PersonalLedgerTab(),
-            PersonalSummaryTab(),
-            AccountsScreen(),
-          ]
+        ? const [PersonalLedgerTab(), PersonalSummaryTab(), AccountsScreen()]
         : [
             _ExpensesTab(onGoToSettle: () => setState(() => _tabIndex = 1)),
             const SettlementScreen(),
@@ -105,9 +102,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         leadingWidth: 48,
         leading: Padding(
           padding: const EdgeInsets.only(left: 12),
-          child: Center(
-            child: BrandLogo(size: 32, borderRadius: 10),
-          ),
+          child: Center(child: BrandLogo(size: 32, borderRadius: 10)),
         ),
         title: safeIndex == 0 && account != null
             ? InkWell(
@@ -138,7 +133,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                           ),
                           const SizedBox(width: 2),
-                          const Icon(Icons.keyboard_arrow_down_rounded, size: 22),
+                          const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 22,
+                          ),
                         ],
                       ),
                       Text(
@@ -146,10 +144,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ? '${strings.personalAccountType} • ${account.currencyCode}'
                             : '${strings.displayCycleTitle(dashboard!.currentCycle!)} • ${dashboard.activeMembers.length} ${strings.membersSection}',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
@@ -157,8 +153,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               )
             : Text(
                 titles[safeIndex],
-                style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
               ),
         actions: [
           if (dashboard?.isOfflineFallback == true)
@@ -219,13 +217,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 child: Text(
                   strings.switchAccount,
-                  style: Theme.of(ctx)
-                      .textTheme
-                      .titleMedium
+                  style: Theme.of(ctx).textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ),
@@ -324,6 +319,13 @@ class _ExpensesTabState extends ConsumerState<_ExpensesTab> {
     final account = dashboard.activeAccount!;
     final members = dashboard.members;
     final memberById = {for (final m in members) m.id: m};
+    final memberByUserId = {
+      for (final m in members)
+        if (m.userId != null) m.userId!: m,
+    };
+    final currentUserId =
+        ref.watch(authUserProvider).value?.uid ??
+        AuthService.instance.currentUser?.uid;
     final activeMembers = dashboard.activeMembers;
     final report = dashboard.currentReport;
     final expenses = dashboard.expenses;
@@ -340,8 +342,8 @@ class _ExpensesTabState extends ConsumerState<_ExpensesTab> {
       }
       if (_searchQuery.isNotEmpty) {
         final q = _searchQuery.toLowerCase();
-        final payerName =
-            (memberById[e.paidByMemberId]?.name ?? '').toLowerCase();
+        final payerName = (memberById[e.paidByMemberId]?.name ?? '')
+            .toLowerCase();
         final receiverName = e.isAdvance && e.splits.isNotEmpty
             ? (memberById[e.splits.first.memberId]?.name ?? '').toLowerCase()
             : '';
@@ -485,9 +487,8 @@ class _ExpensesTabState extends ConsumerState<_ExpensesTab> {
                         Text(
                           strings.noExpensesYet,
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -500,6 +501,18 @@ class _ExpensesTabState extends ConsumerState<_ExpensesTab> {
                     final expense = filtered[index];
                     final payerName =
                         memberById[expense.paidByMemberId]?.name ?? 'Unknown';
+                    final creatorMember = expense.createdByUserId != null
+                        ? memberByUserId[expense.createdByUserId!]
+                        : null;
+                    final addedBySuffix =
+                        (creatorMember != null &&
+                            creatorMember.id != expense.paidByMemberId)
+                        ? '  •  ${strings.addedByLabel(creatorMember.name)}'
+                        : '';
+                    final canModify = account.canModifyExpense(
+                      expense,
+                      currentUserId: currentUserId,
+                    );
                     final isAdvance = expense.isAdvance;
                     final receiverName = isAdvance && expense.splits.isNotEmpty
                         ? (memberById[expense.splits.first.memberId]?.name ??
@@ -562,8 +575,8 @@ class _ExpensesTabState extends ConsumerState<_ExpensesTab> {
                         ),
                         subtitle: Text(
                           isAdvance
-                              ? '$payerName → $receiverName  •  ${AppFormatters.formatShortDate(expense.expenseDate)}'
-                              : '${strings.paidByLabel}: $payerName  •  ${strings.splitSummary(splitCount, activeMembers.length)}  •  ${AppFormatters.formatShortDate(expense.expenseDate)}',
+                              ? '$payerName → $receiverName$addedBySuffix  •  ${AppFormatters.formatShortDate(expense.expenseDate)}'
+                              : '${strings.paidByLabel}: $payerName$addedBySuffix  •  ${strings.splitSummary(splitCount, activeMembers.length)}  •  ${AppFormatters.formatShortDate(expense.expenseDate)}',
                           style: const TextStyle(fontSize: 12),
                         ),
                         trailing: Row(
@@ -580,56 +593,68 @@ class _ExpensesTabState extends ConsumerState<_ExpensesTab> {
                                 color: isAdvance ? colorScheme.primary : null,
                               ),
                             ),
-                            PopupMenuButton<String>(
-                              padding: EdgeInsets.zero,
-                              onSelected: (value) async {
-                                if (value == 'edit') {
-                                  await Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => AddExpenseScreen(
-                                        existingExpense: expense,
+                            if (!canModify) ...[
+                              const SizedBox(width: 6),
+                              Tooltip(
+                                message: strings.creatorOnlyBadge,
+                                child: Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 16,
+                                  color: colorScheme.outline,
+                                ),
+                              ),
+                            ] else
+                              PopupMenuButton<String>(
+                                padding: EdgeInsets.zero,
+                                onSelected: (value) async {
+                                  if (value == 'edit') {
+                                    await Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => AddExpenseScreen(
+                                          existingExpense: expense,
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                } else if (value == 'delete') {
-                                  final confirm = await showDialog<bool>(
-                                    context: context,
-                                    builder: (ctx) => AlertDialog(
-                                      title: Text(strings.deleteExpenseTitle),
-                                      content:
-                                          Text(strings.deleteExpenseConfirm),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.of(ctx).pop(false),
-                                          child: Text(strings.cancel),
+                                    );
+                                  } else if (value == 'delete') {
+                                    final confirm = await showDialog<bool>(
+                                      context: context,
+                                      builder: (ctx) => AlertDialog(
+                                        title: Text(strings.deleteExpenseTitle),
+                                        content: Text(
+                                          strings.deleteExpenseConfirm,
                                         ),
-                                        FilledButton(
-                                          onPressed: () =>
-                                              Navigator.of(ctx).pop(true),
-                                          child: Text(strings.delete),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                  if (confirm == true) {
-                                    await ref
-                                        .read(dashboardProvider.notifier)
-                                        .deleteExpense(expense.id);
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.of(ctx).pop(false),
+                                            child: Text(strings.cancel),
+                                          ),
+                                          FilledButton(
+                                            onPressed: () =>
+                                                Navigator.of(ctx).pop(true),
+                                            child: Text(strings.delete),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (confirm == true) {
+                                      await ref
+                                          .read(dashboardProvider.notifier)
+                                          .deleteExpense(expense.id);
+                                    }
                                   }
-                                }
-                              },
-                              itemBuilder: (_) => [
-                                PopupMenuItem(
-                                  value: 'edit',
-                                  child: Text(strings.edit),
-                                ),
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: Text(strings.delete),
-                                ),
-                              ],
-                            ),
+                                },
+                                itemBuilder: (_) => [
+                                  PopupMenuItem(
+                                    value: 'edit',
+                                    child: Text(strings.edit),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text(strings.delete),
+                                  ),
+                                ],
+                              ),
                           ],
                         ),
                         onTap: () {

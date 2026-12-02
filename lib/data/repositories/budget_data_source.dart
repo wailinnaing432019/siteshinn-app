@@ -28,6 +28,7 @@ abstract class BudgetDataSource {
     double openingBalance = 0,
     List<String> memberNames = const [],
     String? creatorMemberName,
+    bool restrictEditToCreator = false,
   });
 
   Future<void> updateAccount(Account account);

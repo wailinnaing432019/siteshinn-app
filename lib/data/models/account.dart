@@ -1,3 +1,5 @@
+import 'expense.dart';
+
 enum AccountType {
   group('group'),
   personal('personal');
@@ -21,6 +23,7 @@ class Account {
   final AccountType accountType;
   final double openingBalance;
   final String? inviteCode;
+  final bool restrictEditToCreator;
   final DateTime createdAt;
 
   const Account({
@@ -31,11 +34,28 @@ class Account {
     this.accountType = AccountType.group,
     this.openingBalance = 0,
     this.inviteCode,
+    this.restrictEditToCreator = false,
     required this.createdAt,
   });
 
   bool get isPersonal => accountType == AccountType.personal;
   bool get isGroup => accountType == AccountType.group;
+
+  bool isOwnerOrLocal(String? currentUserId) =>
+      currentUserId == null || ownerId == null || ownerId == currentUserId;
+
+  /// Returns true when [currentUserId] is allowed to edit/delete [expense].
+  ///
+  /// In strict team mode ([restrictEditToCreator]), only the entry's creator
+  /// (covering entries logged on behalf of members without phones) and the
+  /// group owner may edit or delete it.
+  bool canModifyExpense(Expense expense, {required String? currentUserId}) {
+    if (!isGroup || !restrictEditToCreator) return true;
+    if (currentUserId == null || ownerId == null) return true;
+    if (ownerId == currentUserId) return true;
+    if (expense.createdByUserId == null) return true;
+    return expense.createdByUserId == currentUserId;
+  }
 
   Account copyWith({
     String? id,
@@ -45,6 +65,7 @@ class Account {
     AccountType? accountType,
     double? openingBalance,
     String? inviteCode,
+    bool? restrictEditToCreator,
     DateTime? createdAt,
   }) {
     return Account(
@@ -55,6 +76,8 @@ class Account {
       accountType: accountType ?? this.accountType,
       openingBalance: openingBalance ?? this.openingBalance,
       inviteCode: inviteCode ?? this.inviteCode,
+      restrictEditToCreator:
+          restrictEditToCreator ?? this.restrictEditToCreator,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -68,11 +91,15 @@ class Account {
       'account_type': accountType.key,
       'opening_balance': openingBalance,
       'invite_code': inviteCode,
+      'restrict_edit_to_creator': restrictEditToCreator ? 1 : 0,
       'created_at': createdAt.toIso8601String(),
     };
   }
 
   factory Account.fromMap(Map<String, dynamic> map) {
+    final rawRestrict = map['restrict_edit_to_creator'];
+    final restrictEdit =
+        rawRestrict is bool ? rawRestrict : ((rawRestrict as int? ?? 0) == 1);
     return Account(
       id: map['id'] as String,
       ownerId: map['owner_id'] as String?,
@@ -81,6 +108,7 @@ class Account {
       accountType: AccountType.fromKey(map['account_type'] as String?),
       openingBalance: (map['opening_balance'] as num?)?.toDouble() ?? 0,
       inviteCode: map['invite_code'] as String?,
+      restrictEditToCreator: restrictEdit,
       createdAt: DateTime.parse(map['created_at'] as String),
     );
   }

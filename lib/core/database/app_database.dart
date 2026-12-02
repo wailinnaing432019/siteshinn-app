@@ -18,7 +18,7 @@ class AppDatabase {
     final dbPath = p.join(dbDir, 'siteshinn.db');
     return openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -38,6 +38,7 @@ class AppDatabase {
         account_type TEXT NOT NULL DEFAULT 'group',
         opening_balance REAL NOT NULL DEFAULT 0,
         invite_code TEXT,
+        restrict_edit_to_creator INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL
       )
     ''');
@@ -207,6 +208,12 @@ class AppDatabase {
           )
         ''');
       });
+    }
+
+    if (oldVersion < 5) {
+      await db.execute(
+        'ALTER TABLE accounts ADD COLUMN restrict_edit_to_creator INTEGER NOT NULL DEFAULT 0',
+      );
     }
   }
 

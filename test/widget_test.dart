@@ -222,7 +222,11 @@ void main() {
       find.text('Daily Reminder & Alarm'),
       200.0,
     );
-    final alarmSwitch = find.byType(Switch).first;
+    final alarmCard = find.widgetWithText(Card, 'Alarm Sound');
+    final alarmSwitch = find.descendant(
+      of: alarmCard,
+      matching: find.byType(Switch),
+    ).first;
     await tester.ensureVisible(alarmSwitch);
     await tester.pumpAndSettle();
     await tester.tap(alarmSwitch);
@@ -856,6 +860,38 @@ void main() {
 
     expect(find.text('Income vs Expense'), findsOneWidget);
     expect(find.text('Spending Across Cycles'), findsOneWidget);
+  });
+
+  test('Account.canModifyExpense enforces creator & owner mode cleanly', () {
+    final now = DateTime(2026, 12, 2);
+    final expense = Expense(
+      id: 'e1',
+      accountId: 'acc1',
+      cycleId: 'c1',
+      paidByMemberId: 'm_no_phone',
+      createdByUserId: 'u_bob',
+      title: 'Team Lunch',
+      category: ExpenseCategory.food,
+      amount: 15000,
+      expenseDate: now,
+      createdAt: now,
+    );
+
+    final openAccount = Account(
+      id: 'acc1',
+      ownerId: 'u_owner',
+      name: 'Roommates',
+      currencyCode: 'MMK',
+      restrictEditToCreator: false,
+      createdAt: now,
+    );
+    expect(openAccount.canModifyExpense(expense, currentUserId: 'u_charlie'), isTrue);
+
+    final strictAccount = openAccount.copyWith(restrictEditToCreator: true);
+    expect(strictAccount.canModifyExpense(expense, currentUserId: 'u_bob'), isTrue);
+    expect(strictAccount.canModifyExpense(expense, currentUserId: 'u_owner'), isTrue);
+    expect(strictAccount.canModifyExpense(expense, currentUserId: 'u_charlie'), isFalse);
+    expect(strictAccount.canModifyExpense(expense, currentUserId: null), isTrue);
   });
 }
 

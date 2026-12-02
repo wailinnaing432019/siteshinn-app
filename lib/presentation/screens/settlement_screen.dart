@@ -592,8 +592,20 @@ class _CycleReportViewState extends State<CycleReportView> {
           const SizedBox(height: 8),
           ...report.expenses.map((expense) {
             final memberById = {for (final m in widget.allMembers) m.id: m};
+            final memberByUserId = {
+              for (final m in widget.allMembers)
+                if (m.userId != null) m.userId!: m,
+            };
             final payerName =
                 memberById[expense.paidByMemberId]?.name ?? 'Unknown';
+            final creatorMember = expense.createdByUserId != null
+                ? memberByUserId[expense.createdByUserId!]
+                : null;
+            final addedBySuffix =
+                (creatorMember != null &&
+                        creatorMember.id != expense.paidByMemberId)
+                    ? '  •  ${strings.addedByLabel(creatorMember.name)}'
+                    : '';
             final isAdvance = expense.isAdvance;
             final receiverName = isAdvance && expense.splits.isNotEmpty
                 ? (memberById[expense.splits.first.memberId]?.name ?? 'Unknown')
@@ -653,8 +665,8 @@ class _CycleReportViewState extends State<CycleReportView> {
                 ),
                 subtitle: Text(
                   isAdvance
-                      ? '$payerName → $receiverName  •  ${AppFormatters.formatShortDate(expense.expenseDate)}'
-                      : '${strings.paidByLabel}: $payerName  •  '
+                      ? '$payerName → $receiverName$addedBySuffix  •  ${AppFormatters.formatShortDate(expense.expenseDate)}'
+                      : '${strings.paidByLabel}: $payerName$addedBySuffix  •  '
                           '${strings.splitSummary(splitCount, report.balances.length)}  •  '
                           '${AppFormatters.formatShortDate(expense.expenseDate)}',
                   style: const TextStyle(fontSize: 12),

@@ -94,6 +94,7 @@ class BudgetRepository implements BudgetDataSource {
     double openingBalance = 0,
     List<String> memberNames = const [],
     String? creatorMemberName,
+    bool restrictEditToCreator = false,
   }) async {
     final db = await _db;
     final now = DateTime.now();
@@ -103,6 +104,7 @@ class BudgetRepository implements BudgetDataSource {
       currencyCode: currencyCode,
       accountType: accountType,
       openingBalance: openingBalance,
+      restrictEditToCreator: restrictEditToCreator,
       createdAt: now,
     );
 
